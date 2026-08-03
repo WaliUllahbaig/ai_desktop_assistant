@@ -1,32 +1,14 @@
 import sys
 
-from PySide6.QtWidgets import (
-    QApplication,
-    QLabel,
-    QMainWindow,
-)
+from PySide6.QtWidgets import QApplication
 
-
-class MainWindow(QMainWindow):
-
-    def __init__(self):
-        super().__init__()
-
-        self.setWindowTitle("AI Desktop Assistant")
-
-        self.setGeometry(
-            100,
-            100,
-            800,
-            500
-        )
-
-        label = QLabel("Hello Desktop AI!")
-
-        self.setCentralWidget(label)
+from ui.main_window import MainWindow
 
 
 def main():
+    """
+    Application entry point.
+    """
 
     app = QApplication(sys.argv)
 
@@ -34,7 +16,9 @@ def main():
 
     window.show()
 
-    sys.exit(app.exec())
+    sys.exit(
+        app.exec()
+    )
 
 
 if __name__ == "__main__":
