@@ -1,0 +1,58 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Anaconda
+conda-env/
+*.conda
+
+# IDE
+.vscode/
+.idea/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Build files
+build/
+dist/
+*.spec
+
+# PyInstaller
+*.manifest
+
+# Logs
+*.log
+
+# Environment variables / secrets
+.env
+.env.*
+
+# AI models
+models/
+*.gguf
+*.bin
+*.safetensors
+
+# Local vector databases
+chroma_db/
+vector_db/
+faiss_index/
+
+# Application data
+data/
+storage/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
