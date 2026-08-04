@@ -5,8 +5,6 @@ from llama_cpp import Llama
 
 
 class LLMService:
-    """Handles the local Qwen3 GGUF language model."""
-
     def __init__(
         self,
         model_path: str,
@@ -28,13 +26,12 @@ class LLMService:
     ) -> None:
         if not self.model_path.exists():
             raise FileNotFoundError(
-                "GGUF model file was not found.\n\n"
-                f"Expected model path:\n{self.model_path}"
+                f"Model file not found:\n{self.model_path}"
             )
 
         if status_callback:
             status_callback(
-                "Loading Qwen3 model into memory..."
+                "Loading Qwen3 model..."
             )
 
         self.llm = Llama(
@@ -60,8 +57,7 @@ class LLMService:
                 "role": "system",
                 "content": (
                     "You are a helpful local AI assistant. "
-                    "Answer the user's questions accurately, "
-                    "clearly, and concisely."
+                    "Answer questions accurately and clearly."
                 ),
             }
         ]
@@ -78,7 +74,7 @@ class LLMService:
     ) -> Generator[str, None, None]:
         if self.llm is None:
             raise RuntimeError(
-                "The Qwen3 model is not loaded. "
+                "The model is not loaded. "
                 "Please load the model first."
             )
 
@@ -89,7 +85,32 @@ class LLMService:
 
         self.stop_requested = False
 
-        self.conversation_history.append(
+        if thinking_mode:
+            system_message = (
+                "You are a helpful local AI assistant. "
+                "Think carefully about the user's question "
+                "before providing the final answer. "
+                "Provide a clear and accurate final response."
+            )
+        else:
+            system_message = (
+                "You are a helpful local AI assistant. "
+                "Answer the user's question directly, "
+                "clearly, and accurately."
+            )
+
+        messages = [
+            {
+                "role": "system",
+                "content": system_message,
+            }
+        ]
+
+        messages.extend(
+            self.conversation_history[1:]
+        )
+
+        messages.append(
             {
                 "role": "user",
                 "content": user_message,
@@ -97,7 +118,7 @@ class LLMService:
         )
 
         stream = self.llm.create_chat_completion(
-            messages=self.conversation_history,
+            messages=messages,
             max_tokens=max_tokens,
             temperature=temperature,
             top_p=0.9,
@@ -135,6 +156,13 @@ class LLMService:
             yield token
 
         if full_response:
+            self.conversation_history.append(
+                {
+                    "role": "user",
+                    "content": user_message,
+                }
+            )
+
             self.conversation_history.append(
                 {
                     "role": "assistant",
