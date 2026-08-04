@@ -18,8 +18,6 @@ from ai.llm_service import LLMService
 
 
 class ModelLoaderWorker(QObject):
-    """Loads the local LLM model in a background thread."""
-
     finished = Signal()
     error = Signal(str)
     status = Signal(str)
@@ -29,7 +27,6 @@ class ModelLoaderWorker(QObject):
         self.llm_service = llm_service
 
     def run(self):
-        """Load the model."""
         try:
             self.llm_service.load_model(
                 status_callback=self.status.emit
@@ -40,9 +37,7 @@ class ModelLoaderWorker(QObject):
 
 
 class GenerationWorker(QObject):
-    """Runs LLM generation in a background thread."""
-
-    token = Signal(str)
+    token = Signal(str, str)
     finished = Signal()
     error = Signal(str)
 
@@ -58,15 +53,17 @@ class GenerationWorker(QObject):
         self.thinking_mode = thinking_mode
 
     def run(self):
-        """Generate and stream the AI response."""
         try:
-            for token in self.llm_service.generate_stream(
+            for output_type, token in self.llm_service.generate_stream(
                 user_message=self.user_message,
                 thinking_mode=self.thinking_mode,
-                max_tokens=512,
+                max_tokens=2048,
                 temperature=0.7,
             ):
-                self.token.emit(token)
+                self.token.emit(
+                    output_type,
+                    token
+                )
 
             self.finished.emit()
         except Exception as e:
@@ -74,13 +71,17 @@ class GenerationWorker(QObject):
 
 
 class MainWindow(QMainWindow):
-    """Main application window for the AI Desktop Assistant."""
-
     def __init__(self):
         super().__init__()
 
-        self.setWindowTitle("AI Desktop Assistant")
-        self.setMinimumSize(900, 650)
+        self.setWindowTitle(
+            "AI Desktop Assistant"
+        )
+
+        self.setMinimumSize(
+            900,
+            700
+        )
 
         self.model_path = (
             Path(__file__).resolve().parent.parent
@@ -89,8 +90,10 @@ class MainWindow(QMainWindow):
         )
 
         self.llm_service = LLMService(
-            model_path=str(self.model_path),
-            n_ctx=4096,
+            model_path=str(
+                self.model_path
+            ),
+            n_ctx=8192,
             n_threads=10,
         )
 
@@ -102,129 +105,260 @@ class MainWindow(QMainWindow):
         self.setup_ui()
 
     def setup_ui(self):
-        """Build the application user interface."""
-
         central_widget = QWidget()
-        self.setCentralWidget(central_widget)
+        main_layout = QVBoxLayout(
+            central_widget
+        )
 
-        main_layout = QVBoxLayout(central_widget)
-        main_layout.setContentsMargins(25, 25, 25, 25)
-        main_layout.setSpacing(12)
+        main_layout.setContentsMargins(
+            25,
+            25,
+            25,
+            25
+        )
 
-        title = QLabel("AI Desktop Assistant")
+        main_layout.setSpacing(
+            12
+        )
+
+        self.setCentralWidget(
+            central_widget
+        )
+
+        title = QLabel(
+            "AI Desktop Assistant"
+        )
+
         title.setStyleSheet(
             "font-size: 26px; font-weight: bold;"
         )
-        main_layout.addWidget(title)
+
+        main_layout.addWidget(
+            title
+        )
 
         status_layout = QHBoxLayout()
 
         self.model_status = QLabel(
             "Model Status: Not Loaded"
         )
-        self.model_status.setStyleSheet(
-            "font-weight: bold;"
-        )
 
         self.load_model_button = QPushButton(
             "Load Model"
         )
 
-        status_layout.addWidget(self.model_status)
-        status_layout.addStretch()
-        status_layout.addWidget(self.load_model_button)
+        status_layout.addWidget(
+            self.model_status
+        )
 
-        main_layout.addLayout(status_layout)
+        status_layout.addStretch()
+
+        status_layout.addWidget(
+            self.load_model_button
+        )
+
+        main_layout.addLayout(
+            status_layout
+        )
 
         self.loading_bar = QProgressBar()
-        self.loading_bar.setRange(0, 0)
-        self.loading_bar.setVisible(False)
 
-        main_layout.addWidget(self.loading_bar)
-
-        conversation_label = QLabel("Conversation")
-        conversation_label.setStyleSheet(
-            "font-size: 16px; font-weight: bold;"
+        self.loading_bar.setRange(
+            0,
+            0
         )
 
-        main_layout.addWidget(conversation_label)
-
-        self.chat_output = QTextEdit()
-        self.chat_output.setReadOnly(True)
-        self.chat_output.setPlaceholderText(
-            "Your conversation will appear here..."
+        self.loading_bar.setVisible(
+            False
         )
 
-        main_layout.addWidget(self.chat_output)
+        main_layout.addWidget(
+            self.loading_bar
+        )
 
         mode_layout = QHBoxLayout()
 
-        mode_label = QLabel("Mode:")
+        mode_label = QLabel(
+            "Mode:"
+        )
 
-        self.normal_mode = QRadioButton("Normal")
-        self.thinking_mode = QRadioButton("Thinking")
+        self.normal_mode = QRadioButton(
+            "Normal"
+        )
 
-        self.normal_mode.setChecked(True)
+        self.thinking_mode = QRadioButton(
+            "Thinking"
+        )
 
-        mode_group = QButtonGroup(self)
-        mode_group.addButton(self.normal_mode)
-        mode_group.addButton(self.thinking_mode)
+        self.normal_mode.setChecked(
+            True
+        )
 
-        mode_layout.addWidget(mode_label)
-        mode_layout.addWidget(self.normal_mode)
-        mode_layout.addWidget(self.thinking_mode)
+        mode_group = QButtonGroup(
+            self
+        )
+
+        mode_group.addButton(
+            self.normal_mode
+        )
+
+        mode_group.addButton(
+            self.thinking_mode
+        )
+
+        mode_layout.addWidget(
+            mode_label
+        )
+
+        mode_layout.addWidget(
+            self.normal_mode
+        )
+
+        mode_layout.addWidget(
+            self.thinking_mode
+        )
+
         mode_layout.addStretch()
 
-        main_layout.addLayout(mode_layout)
+        main_layout.addLayout(
+            mode_layout
+        )
+
+        thinking_label = QLabel(
+            "Thinking"
+        )
+
+        thinking_label.setStyleSheet(
+            "font-size: 16px; font-weight: bold;"
+        )
+
+        main_layout.addWidget(
+            thinking_label
+        )
+
+        self.thinking_output = QTextEdit()
+
+        self.thinking_output.setReadOnly(
+            True
+        )
+
+        self.thinking_output.setPlaceholderText(
+            "The model's thinking will appear here..."
+        )
+
+        main_layout.addWidget(
+            self.thinking_output
+        )
+
+        answer_label = QLabel(
+            "Answer"
+        )
+
+        answer_label.setStyleSheet(
+            "font-size: 16px; font-weight: bold;"
+        )
+
+        main_layout.addWidget(
+            answer_label
+        )
+
+        self.answer_output = QTextEdit()
+
+        self.answer_output.setReadOnly(
+            True
+        )
+
+        self.answer_output.setPlaceholderText(
+            "The AI answer will appear here..."
+        )
+
+        main_layout.addWidget(
+            self.answer_output
+        )
 
         self.user_input = QTextEdit()
+
         self.user_input.setPlaceholderText(
             "Type your question here..."
         )
-        self.user_input.setMaximumHeight(100)
 
-        main_layout.addWidget(self.user_input)
+        self.user_input.setMaximumHeight(
+            100
+        )
+
+        main_layout.addWidget(
+            self.user_input
+        )
 
         button_layout = QHBoxLayout()
 
-        self.send_button = QPushButton("Send")
+        self.send_button = QPushButton(
+            "Send"
+        )
+
         self.stop_button = QPushButton(
             "Stop Generation"
         )
-        self.clear_button = QPushButton("Clear")
 
-        button_layout.addWidget(self.send_button)
-        button_layout.addWidget(self.stop_button)
-        button_layout.addWidget(self.clear_button)
+        self.clear_button = QPushButton(
+            "Clear"
+        )
 
-        main_layout.addLayout(button_layout)
+        button_layout.addWidget(
+            self.send_button
+        )
+
+        button_layout.addWidget(
+            self.stop_button
+        )
+
+        button_layout.addWidget(
+            self.clear_button
+        )
+
+        main_layout.addLayout(
+            button_layout
+        )
 
         self.load_model_button.clicked.connect(
             self.load_model
         )
+
         self.send_button.clicked.connect(
             self.send_message
         )
+
         self.stop_button.clicked.connect(
             self.stop_generation
         )
+
         self.clear_button.clicked.connect(
             self.clear_chat
         )
 
-        self.send_button.setEnabled(False)
-        self.stop_button.setEnabled(False)
+        self.send_button.setEnabled(
+            False
+        )
+
+        self.stop_button.setEnabled(
+            False
+        )
 
     def load_model(self):
-        """Load the LLM model in a background thread."""
-
         self.model_status.setText(
             "Model Status: Loading..."
         )
-        self.load_model_button.setEnabled(False)
-        self.loading_bar.setVisible(True)
+
+        self.load_model_button.setEnabled(
+            False
+        )
+
+        self.loading_bar.setVisible(
+            True
+        )
 
         self.model_thread = QThread()
+
         self.model_worker = ModelLoaderWorker(
             self.llm_service
         )
@@ -236,21 +370,27 @@ class MainWindow(QMainWindow):
         self.model_thread.started.connect(
             self.model_worker.run
         )
+
         self.model_worker.status.connect(
             self.update_model_status
         )
+
         self.model_worker.finished.connect(
             self.model_loaded
         )
+
         self.model_worker.error.connect(
             self.model_load_error
         )
+
         self.model_worker.finished.connect(
             self.model_thread.quit
         )
+
         self.model_worker.error.connect(
             self.model_thread.quit
         )
+
         self.model_thread.finished.connect(
             self.cleanup_model_thread
         )
@@ -258,37 +398,47 @@ class MainWindow(QMainWindow):
         self.model_thread.start()
 
     def model_loaded(self):
-        """Called when the model has loaded successfully."""
+        self.loading_bar.setVisible(
+            False
+        )
 
-        self.loading_bar.setVisible(False)
         self.model_status.setText(
             "Model Status: Ready"
         )
-        self.send_button.setEnabled(True)
 
-    def update_model_status(self, message: str):
-        """Update the model status label."""
+        self.send_button.setEnabled(
+            True
+        )
 
+    def update_model_status(
+        self,
+        message: str,
+    ):
         self.model_status.setText(
             f"Model Status: {message}"
         )
 
-    def model_load_error(self, error: str):
-        """Handle model loading errors."""
+    def model_load_error(
+        self,
+        error: str,
+    ):
+        self.loading_bar.setVisible(
+            False
+        )
 
-        self.loading_bar.setVisible(False)
-        self.load_model_button.setEnabled(True)
+        self.load_model_button.setEnabled(
+            True
+        )
+
         self.model_status.setText(
             "Model Status: Error"
         )
 
-        self.chat_output.append(
-            f"<br><b>Model Error:</b><br>{error}"
+        self.answer_output.append(
+            f"<b>Model Error:</b><br>{error}"
         )
 
     def send_message(self):
-        """Send the user's message to the local LLM."""
-
         if not self.llm_service.is_loaded():
             return
 
@@ -301,16 +451,26 @@ class MainWindow(QMainWindow):
         if not user_message:
             return
 
-        self.chat_output.append(
-            f"<br><b>You:</b> {user_message}"
+        self.thinking_output.clear()
+        self.answer_output.clear()
+
+        self.answer_output.append(
+            f"<b>You:</b> {user_message}"
         )
 
         self.user_input.clear()
 
-        self.chat_output.append("<b>AI:</b>")
+        self.answer_output.append(
+            "<br><b>AI:</b>"
+        )
 
-        self.send_button.setEnabled(False)
-        self.stop_button.setEnabled(True)
+        self.send_button.setEnabled(
+            False
+        )
+
+        self.stop_button.setEnabled(
+            True
+        )
 
         thinking_enabled = (
             self.thinking_mode.isChecked()
@@ -331,77 +491,95 @@ class MainWindow(QMainWindow):
         self.generation_thread.started.connect(
             self.generation_worker.run
         )
+
         self.generation_worker.token.connect(
             self.receive_token
         )
+
         self.generation_worker.finished.connect(
             self.generation_finished
         )
+
         self.generation_worker.error.connect(
             self.generation_error
         )
+
         self.generation_worker.finished.connect(
             self.generation_thread.quit
         )
+
         self.generation_worker.error.connect(
             self.generation_thread.quit
         )
+
         self.generation_thread.finished.connect(
             self.cleanup_generation_thread
         )
 
         self.generation_thread.start()
 
-    def receive_token(self, token: str):
-        """Display a streamed token in the chat window."""
+    def receive_token(
+        self,
+        output_type: str,
+        token: str,
+    ):
+        if output_type == "thinking":
+            self.thinking_output.insertPlainText(
+                token
+            )
 
-        cursor = self.chat_output.textCursor()
-        cursor.movePosition(
-            cursor.MoveOperation.End
-        )
+            self.thinking_output.ensureCursorVisible()
 
-        self.chat_output.setTextCursor(cursor)
-        self.chat_output.insertPlainText(token)
-        self.chat_output.ensureCursorVisible()
+        elif output_type == "answer":
+            self.answer_output.insertPlainText(
+                token
+            )
+
+            self.answer_output.ensureCursorVisible()
 
     def generation_finished(self):
-        """Called when AI generation is complete."""
+        self.send_button.setEnabled(
+            True
+        )
 
-        self.send_button.setEnabled(True)
-        self.stop_button.setEnabled(False)
-        self.chat_output.append("<br>")
+        self.stop_button.setEnabled(
+            False
+        )
 
-    def generation_error(self, error: str):
-        """Handle errors during AI generation."""
-
-        self.chat_output.append(
+    def generation_error(
+        self,
+        error: str,
+    ):
+        self.answer_output.append(
             f"<br><b>Generation Error:</b><br>{error}"
         )
 
-        self.send_button.setEnabled(True)
-        self.stop_button.setEnabled(False)
+        self.send_button.setEnabled(
+            True
+        )
+
+        self.stop_button.setEnabled(
+            False
+        )
 
     def stop_generation(self):
-        """Request the current generation to stop."""
-
         self.llm_service.stop_generation()
 
-        self.stop_button.setEnabled(False)
-        self.send_button.setEnabled(True)
+        self.stop_button.setEnabled(
+            False
+        )
 
-        self.chat_output.append(
-            "<br><i>Generation stopped.</i><br>"
+        self.send_button.setEnabled(
+            True
         )
 
     def clear_chat(self):
-        """Clear the chat and reset conversation history."""
+        self.thinking_output.clear()
+        self.answer_output.clear()
 
-        self.chat_output.clear()
         self.llm_service.clear_conversation()
 
     def cleanup_model_thread(self):
-        """Clean up the model loading thread."""
-
         if self.model_worker:
             self.model_worker.deleteLater()
 
@@ -412,8 +590,6 @@ class MainWindow(QMainWindow):
         self.model_thread = None
 
     def cleanup_generation_thread(self):
-        """Clean up the generation thread."""
-
         if self.generation_worker:
             self.generation_worker.deleteLater()
 
