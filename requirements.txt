@@ -1,6 +1,4 @@
 PySide6
-llama-cpp-python
-sentence-transformers
-chromadb
-pypdf
-python-docx
+llama-cpp-python==0.3.34
+huggingface-hub
+Markdown

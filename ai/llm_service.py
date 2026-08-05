@@ -1,103 +1,174 @@
+import time
 from pathlib import Path
-from typing import Callable, Dict, Generator, List, Optional, Tuple
+from typing import Callable, Dict, Generator, List, Optional
 
 from llama_cpp import Llama
 
 
 class LLMService:
+
     def __init__(
         self,
         model_path: str,
         n_ctx: int = 8192,
-        n_threads: int = 10,
+        n_threads: int = 10
     ):
-        self.model_path = Path(model_path)
-        self.n_ctx = n_ctx
-        self.n_threads = n_threads
-        self.llm: Optional[Llama] = None
-        self.stop_requested = False
-        self.conversation_history: List[Dict[str, str]] = []
 
-        self.clear_conversation()
+        self.model_path = Path(
+            model_path
+        )
+
+        self.n_ctx = n_ctx
+
+        self.n_threads = n_threads
+
+        self.llm: Optional[Llama] = None
+
+        self.stop_requested = False
+
+        self.conversation_history: List[
+            Dict[str, str]
+        ] = []
 
     def load_model(
         self,
-        status_callback: Optional[Callable[[str], None]] = None,
-    ) -> None:
+        status_callback: Optional[
+            Callable[[str], None]
+        ] = None
+    ):
+
         if not self.model_path.exists():
+
             raise FileNotFoundError(
-                f"Model file not found:\n{self.model_path}"
+                f"Model file not found:\n"
+                f"{self.model_path}"
             )
 
         if status_callback:
+
             status_callback(
                 "Loading Qwen3 model..."
             )
 
         self.llm = Llama(
-            model_path=str(self.model_path),
+            model_path=str(
+                self.model_path
+            ),
             n_ctx=self.n_ctx,
             n_threads=self.n_threads,
-            verbose=False,
+            verbose=False
         )
 
         self.clear_conversation()
 
         if status_callback:
+
             status_callback(
-                "Qwen3 model loaded successfully."
+                "● Model Ready"
             )
 
-    def is_loaded(self) -> bool:
+    def is_loaded(
+        self
+    ) -> bool:
+
         return self.llm is not None
 
-    def clear_conversation(self) -> None:
+    def stop_generation(
+        self
+    ):
+
+        self.stop_requested = True
+
+    def clear_conversation(
+        self
+    ):
+
         self.conversation_history = []
 
-    def stop_generation(self) -> None:
-        self.stop_requested = True
+    def count_tokens(
+        self,
+        text: str
+    ) -> int:
+
+        if self.llm is None:
+
+            return 0
+
+        if not text:
+
+            return 0
+
+        tokens = self.llm.tokenize(
+            text.encode(
+                "utf-8"
+            ),
+            add_bos=False
+        )
+
+        return len(
+            tokens
+        )
 
     def generate_stream(
         self,
         user_message: str,
         thinking_mode: bool = False,
-        max_tokens: int = 2048,
-        temperature: float = 0.7,
-    ) -> Generator[Tuple[str, str], None, None]:
+        max_tokens: int = 4096,
+        temperature: float = 0.7
+    ) -> Generator:
+
         if self.llm is None:
+
             raise RuntimeError(
-                "The model is not loaded. "
-                "Please load the model first."
+                "The model is not loaded."
             )
 
-        user_message = user_message.strip()
+        user_message = (
+            user_message.strip()
+        )
 
         if not user_message:
+
             return
 
         self.stop_requested = False
 
+        start_time = (
+            time.perf_counter()
+        )
+
+        system_message = (
+            "You are a helpful local AI assistant. "
+            "Answer accurately and clearly. "
+            "Use Markdown formatting including headings, "
+            "bold text, bullet points, numbered lists, "
+            "and tables when useful. "
+            "Use relevant emojis naturally. "
+            "Do not overuse emojis."
+        )
+
         if thinking_mode:
-            system_message = (
-                "You are a helpful local AI assistant. "
-                "Think carefully and deeply about the user's question. "
-                "Analyze the problem before giving the final answer. "
-                "Your reasoning should be useful and relevant. "
-                "After thinking, provide a clear, accurate, and complete "
-                "final answer."
+
+            system_message += (
+                " Think deeply and carefully about the "
+                "user's question before producing the final answer. "
+                "Your reasoning will be shown separately "
+                "from your final answer."
             )
+
         else:
-            system_message = (
-                "You are a helpful local AI assistant. "
-                "Answer the user's question directly and accurately. "
-                "Use concise reasoning to verify your answer before "
-                "providing the final response."
+
+            system_message += (
+                " Use concise reasoning before producing "
+                "your final answer. "
+                "Your reasoning may be displayed separately "
+                "from your final answer."
             )
 
         messages = [
             {
                 "role": "system",
-                "content": system_message,
+                "content": system_message
             }
         ]
 
@@ -108,25 +179,38 @@ class LLMService:
         messages.append(
             {
                 "role": "user",
-                "content": user_message,
+                "content": user_message
             }
         )
 
-        stream = self.llm.create_chat_completion(
-            messages=messages,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            top_p=0.9,
-            stream=True,
+        input_text = "\n".join(
+            message["content"]
+            for message in messages
+        )
+
+        input_tokens = (
+            self.count_tokens(
+                input_text
+            )
+        )
+
+        stream = (
+            self.llm
+            .create_chat_completion(
+                messages=messages,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                top_p=0.9,
+                stream=True
+            )
         )
 
         full_response = ""
-        buffer = ""
-        thinking_started = False
-        thinking_finished = False
 
         for chunk in stream:
+
             if self.stop_requested:
+
                 break
 
             choices = chunk.get(
@@ -135,6 +219,7 @@ class LLMService:
             )
 
             if not choices:
+
                 continue
 
             delta = choices[0].get(
@@ -147,140 +232,106 @@ class LLMService:
             )
 
             if not token:
+
                 continue
 
             full_response += token
-            buffer += token
 
-            while buffer:
-                if not thinking_started:
-                    think_start = buffer.find(
-                        "<think>"
-                    )
+            yield (
+                "raw",
+                token
+            )
 
-                    if think_start == -1:
-                        if len(buffer) < 7:
-                            break
+        thinking_text = ""
 
-                        answer_text = buffer[:-6]
-                        buffer = buffer[-6:]
+        answer_text = full_response
 
-                        if answer_text:
-                            thinking_finished = True
-                            yield (
-                                "answer",
-                                answer_text
-                            )
+        if (
+            "<think>"
+            in full_response
+            and "</think>"
+            in full_response
+        ):
 
-                        continue
-
-                    before_think = buffer[:think_start]
-
-                    if before_think:
-                        yield (
-                            "answer",
-                            before_think
-                        )
-
-                    buffer = buffer[
-                        think_start + len("<think>"):
-                    ]
-
-                    thinking_started = True
-                    continue
-
-                if not thinking_finished:
-                    think_end = buffer.find(
-                        "</think>"
-                    )
-
-                    if think_end == -1:
-                        if len(buffer) <= 8:
-                            break
-
-                        thinking_text = buffer[:-7]
-                        buffer = buffer[-7:]
-
-                        if thinking_text:
-                            yield (
-                                "thinking",
-                                thinking_text
-                            )
-
-                        continue
-
-                    thinking_text = buffer[:think_end]
-
-                    if thinking_text:
-                        yield (
-                            "thinking",
-                            thinking_text
-                        )
-
-                    buffer = buffer[
-                        think_end + len("</think>"):
-                    ]
-
-                    thinking_finished = True
-                    continue
-
-                if buffer:
-                    yield (
-                        "answer",
-                        buffer
-                    )
-
-                    buffer = ""
-
-        if buffer:
-            if thinking_started and not thinking_finished:
-                yield (
-                    "thinking",
-                    buffer
+            parts = (
+                full_response
+                .split(
+                    "</think>",
+                    1
                 )
-            else:
-                yield (
-                    "answer",
-                    buffer
-                )
+            )
 
-        final_answer = self._extract_final_answer(
-            full_response
+            thinking_text = (
+                parts[0]
+                .replace(
+                    "<think>",
+                    "",
+                    1
+                )
+                .strip()
+            )
+
+            answer_text = (
+                parts[1]
+                .strip()
+            )
+
+        thinking_tokens = (
+            self.count_tokens(
+                thinking_text
+            )
         )
 
-        if final_answer:
+        answer_tokens = (
+            self.count_tokens(
+                answer_text
+            )
+        )
+
+        total_tokens = (
+            thinking_tokens
+            + answer_tokens
+        )
+
+        elapsed_time = (
+            time.perf_counter()
+            - start_time
+        )
+
+        tokens_per_second = (
+            total_tokens
+            / elapsed_time
+            if elapsed_time > 0
+            else 0
+        )
+
+        if answer_text:
+
             self.conversation_history.append(
                 {
                     "role": "user",
-                    "content": user_message,
+                    "content": user_message
                 }
             )
 
             self.conversation_history.append(
                 {
                     "role": "assistant",
-                    "content": final_answer,
+                    "content": answer_text
                 }
             )
 
-    def _extract_final_answer(
-        self,
-        response: str,
-    ) -> str:
-        if "<think>" in response:
-            if "</think>" in response:
-                return response.split(
-                    "</think>",
-                    1
-                )[1].strip()
-
-            return ""
-
-        return response.strip()
-
-    def get_conversation_history(
-        self,
-    ) -> List[Dict[str, str]]:
-        return list(
-            self.conversation_history
+        yield (
+            "complete",
+            {
+                "thinking": thinking_text,
+                "answer": answer_text,
+                "input_tokens": input_tokens,
+                "thinking_tokens": thinking_tokens,
+                "answer_tokens": answer_tokens,
+                "total_tokens": total_tokens,
+                "time": elapsed_time,
+                "tokens_per_second": tokens_per_second,
+                "stopped": self.stop_requested
+            }
         )

@@ -6,11 +6,10 @@ from ui.main_window import MainWindow
 
 
 def main():
-    """
-    Application entry point.
-    """
 
-    app = QApplication(sys.argv)
+    app = QApplication(
+        sys.argv
+    )
 
     window = MainWindow()
 
@@ -22,4 +21,5 @@ def main():
 
 
 if __name__ == "__main__":
+
     main()

@@ -1,0 +1,101 @@
+AI Desktop Assistant - Project Summary
+
+Repository root: (workspace root)
+
+Directory structure and files:
+
+- app.py
+  - Entry point for the PySide6 GUI application. Calls `MainWindow` from `ui/main_window.py`.
+
+- download_and_test_model.py
+  - Script that uses `llama_cpp.Llama.from_pretrained` to download and test the Qwen3 GGUF model. Demonstrates loading and generating a chat response.
+
+- README.md
+  - Project description and planned features. Mentions Python 3.11 and PySide6.
+
+- requirements.txt
+  - Listed dependencies: PySide6, llama-cpp-python==0.3.34, huggingface-hub, Markdown
+
+- LICENSE
+  - Apache License 2.0 text.
+
+- .gitignore
+  - Typical Python ignores. Excludes `models/`, `data/` and local vector DB folders.
+
+- models/ (directory)
+  - Contains the model file: Qwen3-8B-Q4_K_M.gguf (large binary, not in repo due to .gitignore).
+
+- data/ (directory)
+  - Used for application data (chat history DB). DB path used in code: `data/chat_history.db`.
+
+- ui/ (package)
+  - __init__.py (empty)
+  - styles.py: Qt stylesheet string `APP_STYLE` used by the GUI.
+  - main_window.py: Implements `MainWindow` (PySide6 QMainWindow). Creates UI, threads for model loading and generation, connects signals and slots, and coordinates `LLMService` and `ChatDatabase`.
+
+- core/ (package)
+  - __init__.py (empty)
+  - chat_manager.py: `ChatManager` class that wraps the `ChatDatabase` to create/select chats, add user/assistant messages, and fetch messages/chats.
+
+- ai/ (package)
+  - __init__.py (empty)
+  - database.py: `ChatDatabase` class using SQLite. Creates tables `chats` and `messages`, provides create/get/delete operations, and stores token/generation metadata.
+  - llm_service.py: `LLMService` class wrapping `llama_cpp.Llama`. Responsibilities:
+    - Load model from a `.gguf` path via `Llama(model_path=...)`.
+    - Maintain `conversation_history`.
+    - Provide `generate_stream()` generator which streams raw tokens and yields a final `complete` payload with `thinking`, `answer`, tokens counts, timing, and speed.
+    - Token counting via `llm.tokenize()`.
+    - `stop_generation()` support and model loaded check.
+
+Key runtime details and values:
+
+- GUI: `app.py` starts a `QApplication` and shows `MainWindow`.
+- Model: Expected local model file path is `models/Qwen3-8B-Q4_K_M.gguf` (project_root/models/...). The GUI uses `LLMService(model_path=str(model_path), n_ctx=8192, n_threads=10)` in `MainWindow`.
+- Database: Database file created at `data/chat_history.db` (SQLite). `ChatDatabase` ensures folder exists and `check_same_thread=False` is used for thread safety with PySide threads.
+- Streaming: `LLMService.generate_stream()` yields raw tokens during streaming and yields a final `complete` tuple carrying metrics.
+- Thinking mode: The code supports a `thinking_mode` where system prompt includes instructions to include reasoning in a `<think>...</think>` block; `LLMService` parses these tags to separate thinking and answer.
+
+How to run (development):
+
+1. Create and activate environment (Conda recommended as README suggests):
+
+   conda activate ai_desktop
+
+2. Install dependencies (example):
+
+   pip install -r requirements.txt
+
+3. Ensure the GGUF model file is present at `models/Qwen3-8B-Q4_K_M.gguf` (or use `download_and_test_model.py` to fetch it via huggingface-hub).
+
+4. Run the app:
+
+   python app.py
+
+Notes and considerations for a consuming model:
+
+- The project is a local desktop assistant: GUI + local GGUF model via `llama-cpp-python`.
+- Important files for behavior:
+  - `ui/main_window.py` (UI logic, threading, GUI events)
+  - `ai/llm_service.py` (model loading and streaming generation)
+  - `ai/database.py` (persistence of chats/messages)
+  - `core/chat_manager.py` (high-level chat management)
+
+- The `llama-cpp-python` `Llama` object is constructed with `n_ctx` and `n_threads` parameters. The code expects a compatible `llama-cpp-python` version (requirements pin to `0.3.34`).
+
+- The streaming generator returns 'raw' fragments and a 'complete' dict. The GUI discards 'raw' outputs in the `GenerationWorker`, collects the final `complete` result, and updates the DB via `ChatManager.add_assistant_message()`.
+
+- Tokenization: `LLMService.count_tokens()` calls `self.llm.tokenize(..., add_bos=False)` and counts tokens.
+
+- Threading: Model load and generation run in background `QThread`s using `QObject` workers and Qt `Signal`s.
+
+- Database concurrency: SQLite is opened with `check_same_thread=False` to allow access from multiple threads; this is acceptable here but be mindful of SQLite locking in heavier workloads.
+
+- File paths: main window computes `project_root = Path(__file__).resolve().parent.parent` then `model_path = project_root / "models" / "Qwen3-8B-Q4_K_M.gguf"` and `database_path = project_root / "data" / "chat_history.db"`.
+
+- Styles: `ui/styles.py` contains `APP_STYLE` CSS-like Qt styles applied globally.
+
+Suggested short description for passing to another model (single-paragraph):
+
+"This repository is a local AI Desktop Assistant using PySide6 for the GUI, `llama-cpp-python` for inference with a local GGUF model (`models/Qwen3-8B-Q4_K_M.gguf`), and SQLite for chat persistence (`data/chat_history.db`). Key modules: `ui/main_window.py` (UI, threading, event handling), `ai/llm_service.py` (model load and streaming generation), `ai/database.py` (SQLite persistence), and `core/chat_manager.py` (chat lifecycle). Run with `python app.py` after installing dependencies and placing the GGUF model in `models/`."
+
+If you want, I can also produce a JSON version of this summary or expand per-file docstrings for feeding to your model.
