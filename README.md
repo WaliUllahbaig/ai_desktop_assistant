@@ -16,8 +16,6 @@ A learning project for building a fully local AI-powered desktop application usi
 - Offline AI assistant
 - Chat interface
 - Document RAG
-- Local embeddings
-- Windows executable
 
 
 ## Development
