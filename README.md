@@ -9,7 +9,7 @@ A learning project for building a fully local AI-powered desktop application usi
 - Git
 - GitHub
 
-## Planned Features bbbb
+## Planned Features bbbbcccc
 
 - Desktop GUI
 - Local LLM inference
