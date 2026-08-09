@@ -18,7 +18,7 @@ A learning project for building a fully local AI-powered desktop application usi
 - Document RAG
 - Local embeddings
 - Windows executable
-- Standalone installer
+
 
 ## Development
 
