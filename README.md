@@ -11,7 +11,7 @@ A learning project for building a fully local AI-powered desktop application usi
 
 ## Planned Features
 
-- Desktop GUI bbbbb
+- Desktop GUI
 - Local LLM inference
 - Offline AI assistant
 - Chat interface
