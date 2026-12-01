@@ -190,8 +190,12 @@ class MainWindow(
 ):
 
     def __init__(
-        self
+        self,
+        llm_service=None,
+        database_path=None
     ):
+        # llm_service and database_path are normally left as
+        # None; tests pass a fake model and a temp database.
 
         super().__init__()
 
@@ -240,11 +244,13 @@ class MainWindow(
             / "qwen2.5-3b-instruct-q4_k_m.gguf"
         )
 
-        database_path = (
-            project_root
-            / "data"
-            / "chat_history.db"
-        )
+        if database_path is None:
+
+            database_path = (
+                project_root
+                / "data"
+                / "chat_history.db"
+            )
 
         self.database = (
             ChatDatabase(
@@ -260,8 +266,9 @@ class MainWindow(
             )
         )
 
-        self.llm_service = (
-            LLMService(
+        if llm_service is None:
+
+            llm_service = LLMService(
                 model_path=(
                     str(
                         self.model_path
@@ -270,7 +277,8 @@ class MainWindow(
                 n_ctx=8192,
                 n_threads=10
             )
-        )
+
+        self.llm_service = llm_service
 
         self.model_thread = None
 
