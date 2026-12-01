@@ -1,5 +1,6 @@
 import sqlite3
 from pathlib import Path
+from typing import Optional
 
 
 class ChatDatabase:
@@ -164,6 +165,82 @@ class ChatDatabase:
         )
 
         self.connection.commit()
+
+    def add_exchange(
+        self,
+        chat_id: Optional[int],
+        title: str,
+        question: str,
+        answer: str,
+        **assistant_fields
+    ) -> int:
+        """
+        Save a question and its answer together, in one
+        transaction: either both rows are written or neither is.
+        If chat_id is None, a new chat called `title` is created
+        in the same transaction. Returns the chat id.
+
+        assistant_fields are the optional add_message() columns
+        (thinking, input_tokens, ..., tokens_per_second).
+        """
+
+        allowed = {
+            "thinking",
+            "input_tokens",
+            "thinking_tokens",
+            "answer_tokens",
+            "total_tokens",
+            "generation_time",
+            "tokens_per_second"
+        }
+
+        unknown = set(assistant_fields) - allowed
+
+        if unknown:
+
+            raise TypeError(
+                f"Unknown message fields: {sorted(unknown)}"
+            )
+
+        columns = ["chat_id", "role", "content"] + list(
+            assistant_fields
+        )
+
+        insert_assistant = (
+            f"INSERT INTO messages ({', '.join(columns)}) "
+            f"VALUES ({', '.join('?' * len(columns))})"
+        )
+
+        # `with connection` commits on success and rolls back
+        # everything if any statement fails.
+        with self.connection:
+
+            if chat_id is None:
+
+                chat_id = self.connection.execute(
+                    "INSERT INTO chats (title) VALUES (?)",
+                    (title,)
+                ).lastrowid
+
+            self.connection.execute(
+                "INSERT INTO messages (chat_id, role, content) "
+                "VALUES (?, 'user', ?)",
+                (chat_id, question)
+            )
+
+            self.connection.execute(
+                insert_assistant,
+                [chat_id, "assistant", answer]
+                + list(assistant_fields.values())
+            )
+
+            self.connection.execute(
+                "UPDATE chats SET updated_at = CURRENT_TIMESTAMP "
+                "WHERE id = ?",
+                (chat_id,)
+            )
+
+        return chat_id
 
     def get_chats(self):
 

@@ -42,67 +42,40 @@ class ChatManager:
             chat_id
         )
 
-    def add_user_message(
+    TITLE_LENGTH = 50
+
+    def add_exchange(
         self,
-        content: str
-    ):
-
-        if (
-            self.current_chat_id
-            is None
-        ):
-
-            return
-
-        self.database.add_message(
-            chat_id=(
-                self.current_chat_id
-            ),
-            role="user",
-            content=content
-        )
-
-    def add_assistant_message(
-        self,
-        content: str,
-        thinking: str,
-        input_tokens: int,
-        thinking_tokens: int,
-        answer_tokens: int,
-        total_tokens: int,
-        generation_time: float,
-        tokens_per_second: float,
+        question: str,
+        result: dict,
         chat_id: Optional[int] = None
-    ):
+    ) -> int:
+        """
+        Save a finished question/answer pair. `result` is the
+        "complete" dict from LLMService.generate_stream().
 
-        # Save to the chat the reply was started in, if given;
-        # otherwise fall back to the current chat.
-        if chat_id is None:
+        Saves to `chat_id`, or to a new chat titled with the
+        start of the question if chat_id is None. The saved chat
+        becomes the current chat. Returns its id.
+        """
 
-            chat_id = (
-                self.current_chat_id
-            )
-
-        if chat_id is None:
-
-            return
-
-        self.database.add_message(
+        chat_id = self.database.add_exchange(
             chat_id=chat_id,
-            role="assistant",
-            content=content,
-            thinking=thinking,
-            input_tokens=input_tokens,
-            thinking_tokens=thinking_tokens,
-            answer_tokens=answer_tokens,
-            total_tokens=total_tokens,
-            generation_time=(
-                generation_time
-            ),
-            tokens_per_second=(
-                tokens_per_second
-            )
+            title=question[:self.TITLE_LENGTH],
+            question=question,
+            answer=result["answer"],
+            thinking=result["thinking"],
+            input_tokens=result["input_tokens"],
+            thinking_tokens=result["thinking_tokens"],
+            answer_tokens=result["answer_tokens"],
+            total_tokens=result["total_tokens"],
+            generation_time=result["time"],
+            tokens_per_second=result["tokens_per_second"]
         )
+
+        self.current_chat_id = chat_id
+
+        return chat_id
 
     def get_chats(self):
 
