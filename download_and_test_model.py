@@ -1,92 +1,75 @@
+"""
+Download the app's model into models/ (if it isn't there yet) and
+check that it answers in both Normal and Thinking mode.
+
+    python download_and_test_model.py
+"""
+
 from pathlib import Path
 
-from llama_cpp import Llama
+from huggingface_hub import hf_hub_download
+
+from ai.llm_service import LLMService
+from core.config import CONTEXT_SIZE, MODEL_FILENAME, MODEL_REPO
+
+MODEL_DIR = Path(__file__).resolve().parent / "models"
 
 
-MODEL_DIR = Path("models")
+def download_model() -> Path:
+    model_path = MODEL_DIR / MODEL_FILENAME
 
-MODEL_NAME = "Qwen2.5-3B-Instruct-Q4_K_M"
+    if model_path.exists():
+        print(f"Model already downloaded: {model_path}")
+        return model_path
 
-REPO_ID = "Qwen/Qwen2.5-3B-Instruct-GGUF"
+    print(f"Downloading {MODEL_FILENAME} from {MODEL_REPO} ...")
+    print("This is a few GB; the first run can take a while.")
 
-FILENAME = "qwen2.5-3b-instruct-q4_k_m.gguf"
+    downloaded = hf_hub_download(
+        repo_id=MODEL_REPO,
+        filename=MODEL_FILENAME,
+        local_dir=str(MODEL_DIR),
+    )
+
+    return Path(downloaded)
+
+
+def ask(service: LLMService, question: str, thinking_mode: bool) -> dict:
+    result = None
+    for kind, data in service.generate_stream(
+        question, thinking_mode=thinking_mode, max_tokens=1024
+    ):
+        if kind == "complete":
+            result = data
+    return result
 
 
 def main():
-    print("=" * 60)
-    print("AI Desktop Assistant - Model Test")
-    print("=" * 60)
-
-    print()
-    print("Model:")
-    print(MODEL_NAME)
-
-    print()
-    print("Model repository:")
-    print(REPO_ID)
+    model_path = download_model()
 
     print()
     print("Loading model...")
-    print("The model is approximately 2 GB.")
-    print("The first run may take some time to download.")
-    print()
+    service = LLMService(str(model_path), n_ctx=CONTEXT_SIZE)
+    service.load_model(status_callback=print)
 
-    llm = Llama.from_pretrained(
-        repo_id=REPO_ID,
-        filename=FILENAME,
-        local_dir=str(MODEL_DIR),
-        n_ctx=4096,
-        n_threads=10,
-        verbose=True,
-    )
+    for thinking_mode in (False, True):
+        service.clear_conversation()
+        mode = "THINKING" if thinking_mode else "NORMAL"
+        result = ask(service, "What is 17 * 23? Answer briefly.", thinking_mode)
 
-    print()
-    print("=" * 60)
-    print("MODEL LOADED SUCCESSFULLY")
-    print("=" * 60)
-
-    messages = [
-        {
-            "role": "system",
-            "content": (
-                "You are a helpful local AI assistant. "
-                "Give clear, accurate, concise answers. "
-                "Explain technical concepts in a simple way."
-            ),
-        },
-        {
-            "role": "user",
-            "content": (
-                "Explain Python decorators to a data scientist "
-                "who knows Python but has never used decorators."
-            ),
-        },
-    ]
+        print()
+        print("=" * 60)
+        print(f"{mode} MODE")
+        print("=" * 60)
+        print(f"Thinking ({result['thinking_tokens']} tokens):")
+        print(result["thinking"] or "(none)")
+        print()
+        print(f"Answer ({result['answer_tokens']} tokens):")
+        print(result["answer"])
+        print(f"Speed: {result['tokens_per_second']:.1f} tok/s")
 
     print()
-    print("Generating response...")
-    print()
-
-    response = llm.create_chat_completion(
-        messages=messages,
-        max_tokens=512,
-        temperature=0.7,
-        top_p=0.9,
-    )
-
-    answer = response["choices"][0]["message"]["content"]
-
-    print("=" * 60)
-    print("QWEN2.5-3B RESPONSE")
-    print("=" * 60)
-
-    print()
-    print(answer)
-
-    print()
-    print("=" * 60)
     print("TEST COMPLETE")
-    print("=" * 60)
 
 
 if __name__ == "__main__":

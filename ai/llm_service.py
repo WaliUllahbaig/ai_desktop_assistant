@@ -5,6 +5,8 @@ from typing import Callable, Dict, Generator, List, Optional
 
 from llama_cpp import Llama
 
+from ai.thinking import split_thinking
+
 
 def default_thread_count() -> int:
     """
@@ -65,7 +67,7 @@ class LLMService:
         if status_callback:
 
             status_callback(
-                "Loading Qwen3 model..."
+                f"● Loading {self.model_path.name}..."
             )
 
         self.llm = Llama(
@@ -126,6 +128,32 @@ class LLMService:
         return len(
             tokens
         )
+
+    SYSTEM_PROMPT = (
+        "You are a helpful local AI assistant. "
+        "Answer accurately and clearly. "
+        "Use Markdown formatting including headings, "
+        "bold text, bullet points, numbered lists, "
+        "and tables when useful. "
+        "Use relevant emojis naturally. "
+        "Do not overuse emojis."
+    )
+
+    # Sampling settings recommended by the Qwen3 model card for
+    # each mode. min_p defaults to 0.05 in llama.cpp; Qwen says 0.
+    THINKING_SAMPLING = {
+        "temperature": 0.6,
+        "top_p": 0.95,
+        "top_k": 20,
+        "min_p": 0.0
+    }
+
+    NORMAL_SAMPLING = {
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "min_p": 0.0
+    }
 
     # Approximate tokens the chat template adds around each
     # message (role markers, start/end tokens).
@@ -242,8 +270,18 @@ class LLMService:
         user_message: str,
         thinking_mode: bool = False,
         max_tokens: int = 4096,
-        temperature: float = 0.7
+        temperature: Optional[float] = None
     ) -> Generator:
+        """
+        Stream a reply to `user_message`.
+
+        Yields ("raw", text) for each piece of text as it arrives
+        (still containing any <think> tags), then one
+        ("complete", result) with the reasoning and answer split
+        apart and the generation statistics.
+
+        `temperature` overrides the mode's recommended value.
+        """
 
         if self.llm is None:
 
@@ -265,43 +303,36 @@ class LLMService:
             time.perf_counter()
         )
 
-        system_message = (
-            "You are a helpful local AI assistant. "
-            "Answer accurately and clearly. "
-            "Use Markdown formatting including headings, "
-            "bold text, bullet points, numbered lists, "
-            "and tables when useful. "
-            "Use relevant emojis naturally. "
-            "Do not overuse emojis."
-        )
-
-        if thinking_mode:
-
-            system_message += (
-                " Think deeply and carefully about the "
-                "user's question before producing the final answer. "
-                "Your reasoning will be shown separately "
-                "from your final answer."
-            )
-
-        else:
-
-            system_message += (
-                " Use concise reasoning before producing "
-                "your final answer. "
-                "Your reasoning may be displayed separately "
-                "from your final answer."
-            )
-
+        # The prompt says nothing about reasoning: Qwen3 decides
+        # whether to think from the /think or /no_think switch
+        # added to the user's message below.
         system_entry = {
             "role": "system",
-            "content": system_message
+            "content": self.SYSTEM_PROMPT
         }
 
+        switch = (
+            "/think"
+            if thinking_mode
+            else "/no_think"
+        )
+
+        # The switch goes only to the model. History keeps the
+        # user's own words.
         user_entry = {
             "role": "user",
-            "content": user_message
+            "content": f"{user_message} {switch}"
         }
+
+        sampling = dict(
+            self.THINKING_SAMPLING
+            if thinking_mode
+            else self.NORMAL_SAMPLING
+        )
+
+        if temperature is not None:
+
+            sampling["temperature"] = temperature
 
         # Drop the oldest history so the prompt plus the reply
         # fit inside the model's context window (n_ctx).
@@ -323,9 +354,8 @@ class LLMService:
             .create_chat_completion(
                 messages=messages,
                 max_tokens=reply_tokens,
-                temperature=temperature,
-                top_p=0.9,
-                stream=True
+                stream=True,
+                **sampling
             )
         )
 
@@ -366,39 +396,11 @@ class LLMService:
                 token
             )
 
-        thinking_text = ""
-
-        answer_text = full_response
-
-        if (
-            "<think>"
-            in full_response
-            and "</think>"
-            in full_response
-        ):
-
-            parts = (
+        thinking_text, answer_text, _ = (
+            split_thinking(
                 full_response
-                .split(
-                    "</think>",
-                    1
-                )
             )
-
-            thinking_text = (
-                parts[0]
-                .replace(
-                    "<think>",
-                    "",
-                    1
-                )
-                .strip()
-            )
-
-            answer_text = (
-                parts[1]
-                .strip()
-            )
+        )
 
         thinking_tokens = (
             self.count_tokens(

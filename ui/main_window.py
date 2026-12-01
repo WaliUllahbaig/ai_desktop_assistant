@@ -30,6 +30,8 @@ from PySide6.QtWidgets import (
 from ai.database import ChatDatabase
 from ai.llm_service import LLMService
 from core.chat_manager import ChatManager
+from ai.thinking import split_thinking
+from core.config import APP_NAME, CONTEXT_SIZE, MODEL_FILENAME
 from ui.styles import APP_STYLE
 
 
@@ -135,8 +137,7 @@ class GenerationWorker(
                     thinking_mode=(
                         self.thinking_mode
                     ),
-                    max_tokens=4096,
-                    temperature=0.7
+                    max_tokens=4096
                 )
             ):
 
@@ -200,7 +201,7 @@ class MainWindow(
         super().__init__()
 
         self.setWindowTitle(
-            "AI Desktop Assistant"
+            APP_NAME
         )
 
         self.setMinimumSize(
@@ -241,7 +242,7 @@ class MainWindow(
         self.model_path = (
             project_root
             / "models"
-            / "qwen2.5-3b-instruct-q4_k_m.gguf"
+            / MODEL_FILENAME
         )
 
         if database_path is None:
@@ -274,7 +275,7 @@ class MainWindow(
                         self.model_path
                     )
                 ),
-                n_ctx=8192
+                n_ctx=CONTEXT_SIZE
             )
 
         self.llm_service = llm_service
@@ -1029,47 +1030,12 @@ class MainWindow(
         self
     ):
 
-        text = self.stream_buffer
-
-        if "<think>" in text:
-
-            after_open = (
-                text.split(
-                    "<think>",
-                    1
-                )[1]
+        self.raw_thinking, self.raw_answer, _ = (
+            split_thinking(
+                self.stream_buffer,
+                streaming=True
             )
-
-            if "</think>" in after_open:
-
-                thinking, answer = (
-                    after_open.split(
-                        "</think>",
-                        1
-                    )
-                )
-
-                self.raw_thinking = (
-                    thinking.strip()
-                )
-
-                self.raw_answer = (
-                    answer.strip()
-                )
-
-            else:
-
-                self.raw_thinking = (
-                    after_open
-                )
-
-                self.raw_answer = ""
-
-        else:
-
-            self.raw_thinking = ""
-
-            self.raw_answer = text
+        )
 
     def render_streaming_content(
         self
