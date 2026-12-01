@@ -56,3 +56,5 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.temp
+# PyInstaller output copied to the project root
+_internal/

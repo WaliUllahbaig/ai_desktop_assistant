@@ -5,6 +5,12 @@ from llama_cpp import Llama
 
 MODEL_DIR = Path("models")
 
+MODEL_NAME = "Qwen2.5-3B-Instruct-Q4_K_M"
+
+REPO_ID = "Qwen/Qwen2.5-3B-Instruct-GGUF"
+
+FILENAME = "qwen2.5-3b-instruct-q4_k_m.gguf"
+
 
 def main():
     print("=" * 60)
@@ -13,17 +19,21 @@ def main():
 
     print()
     print("Model:")
-    print("Qwen3-8B-Q4_K_M")
+    print(MODEL_NAME)
+
+    print()
+    print("Model repository:")
+    print(REPO_ID)
 
     print()
     print("Loading model...")
-    print("The first run will download approximately 5 GB.")
-    print("Please be patient.")
+    print("The model is approximately 2 GB.")
+    print("The first run may take some time to download.")
     print()
 
     llm = Llama.from_pretrained(
-        repo_id="Qwen/Qwen3-8B-GGUF",
-        filename="Qwen3-8B-Q4_K_M.gguf",
+        repo_id=REPO_ID,
+        filename=FILENAME,
         local_dir=str(MODEL_DIR),
         n_ctx=4096,
         n_threads=10,
@@ -40,7 +50,8 @@ def main():
             "role": "system",
             "content": (
                 "You are a helpful local AI assistant. "
-                "Give clear, accurate, concise answers."
+                "Give clear, accurate, concise answers. "
+                "Explain technical concepts in a simple way."
             ),
         },
         {
@@ -66,7 +77,7 @@ def main():
     answer = response["choices"][0]["message"]["content"]
 
     print("=" * 60)
-    print("QWEN3 RESPONSE")
+    print("QWEN2.5-3B RESPONSE")
     print("=" * 60)
 
     print()

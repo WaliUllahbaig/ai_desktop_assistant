@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import markdown
@@ -207,12 +208,31 @@ class MainWindow(
             APP_STYLE
         )
 
-        project_root = (
-            Path(__file__)
-            .resolve()
-            .parent
-            .parent
-        )
+        if getattr(
+            sys,
+            "frozen",
+            False
+        ):
+
+            # Running as a packaged .exe: models/ and data/
+            # must live next to the .exe on disk, not inside
+            # the bundled/read-only PyInstaller payload.
+            project_root = (
+                Path(
+                    sys.executable
+                )
+                .resolve()
+                .parent
+            )
+
+        else:
+
+            project_root = (
+                Path(__file__)
+                .resolve()
+                .parent
+                .parent
+            )
 
         self.model_path = (
             project_root
