@@ -237,7 +237,7 @@ class MainWindow(
         self.model_path = (
             project_root
             / "models"
-            / "Qwen3-8B-Q4_K_M.gguf"
+            / "qwen2.5-3b-instruct-q4_k_m.gguf"
         )
 
         database_path = (
@@ -279,6 +279,10 @@ class MainWindow(
         self.generation_thread = None
 
         self.generation_worker = None
+
+        self.generation_chat_id = None
+
+        self.is_closing = False
 
         self.raw_answer = ""
 
@@ -918,6 +922,17 @@ class MainWindow(
             user_message
         )
 
+        # Remember which chat this reply belongs to, so it is
+        # saved there even if the selection changes.
+        self.generation_chat_id = (
+            self.chat_manager
+            .current_chat_id
+        )
+
+        self.set_generating(
+            True
+        )
+
         self.raw_answer = ""
 
         self.raw_thinking = ""
@@ -1109,7 +1124,20 @@ class MainWindow(
 
         self.render_streaming_content()
 
+        self.set_generating(
+            False
+        )
+
+        if self.is_closing:
+
+            # The window is closing and the database is
+            # already closed; nothing more to save or show.
+            return
+
         self.chat_manager.add_assistant_message(
+            chat_id=(
+                self.generation_chat_id
+            ),
             content=(
                 result["answer"]
             ),
@@ -1168,6 +1196,10 @@ class MainWindow(
 
         self.markdown_timer.stop()
 
+        self.set_generating(
+            False
+        )
+
         self.answer_output.setMarkdown(
             "### ❌ Generation Error\n\n"
             f"```text\n"
@@ -1181,6 +1213,32 @@ class MainWindow(
 
         self.stop_button.setEnabled(
             False
+        )
+
+    def set_generating(
+        self,
+        generating
+    ):
+
+        # While a reply is being written, block every action
+        # that changes the current chat or deletes history.
+        # Otherwise the reply could be saved to the wrong chat.
+        enabled = not generating
+
+        self.new_chat_button.setEnabled(
+            enabled
+        )
+
+        self.clear_button.setEnabled(
+            enabled
+        )
+
+        self.clear_history_button.setEnabled(
+            enabled
+        )
+
+        self.chat_history_list.setEnabled(
+            enabled
         )
 
     def stop_generation(
@@ -1389,6 +1447,16 @@ class MainWindow(
                         ]
                     )
 
+            # Rebuild the model's memory with BOTH sides of the
+            # conversation (previously only assistant replies
+            # were restored). Skip empty replies, e.g. ones that
+            # were stopped before any text arrived.
+            if (
+                message["role"]
+                in ("user", "assistant")
+                and message["content"]
+            ):
+
                 self.llm_service.conversation_history.append(
                     {
                         "role": message[
@@ -1437,7 +1505,27 @@ class MainWindow(
         event
     ):
 
+        self.is_closing = True
+
         self.markdown_timer.stop()
+
+        # Let background threads finish before closing the
+        # database; destroying a running QThread crashes Qt.
+        if self.generation_thread is not None:
+
+            self.llm_service.stop_generation()
+
+            self.generation_thread.quit()
+
+            self.generation_thread.wait()
+
+        if self.model_thread is not None:
+
+            # Model loading can't be interrupted, so wait
+            # for it to finish.
+            self.model_thread.quit()
+
+            self.model_thread.wait()
 
         self.database.close()
 

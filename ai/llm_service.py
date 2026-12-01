@@ -109,6 +109,116 @@ class LLMService:
             tokens
         )
 
+    # Approximate tokens the chat template adds around each
+    # message (role markers, start/end tokens).
+    MESSAGE_OVERHEAD_TOKENS = 8
+
+    # Extra room for the assistant prefix and estimation error.
+    SAFETY_MARGIN_TOKENS = 64
+
+    # Smallest reply we are willing to allow.
+    MIN_REPLY_TOKENS = 256
+
+    def message_tokens(
+        self,
+        message: Dict[str, str]
+    ) -> int:
+
+        return (
+            self.count_tokens(
+                message["content"]
+            )
+            + self.MESSAGE_OVERHEAD_TOKENS
+        )
+
+    def fit_history_to_context(
+        self,
+        fixed_messages: List[Dict[str, str]],
+        max_tokens: int
+    ):
+        """
+        Remove the oldest messages from conversation_history
+        until the prompt leaves room for a reply.
+
+        Returns (prompt_tokens, reply_tokens): the estimated
+        prompt size and the max_tokens value to request.
+        """
+
+        usable_context = (
+            self.n_ctx
+            - self.SAFETY_MARGIN_TOKENS
+        )
+
+        fixed_tokens = sum(
+            self.message_tokens(message)
+            for message in fixed_messages
+        )
+
+        if (
+            fixed_tokens + self.MIN_REPLY_TOKENS
+            > usable_context
+        ):
+
+            raise ValueError(
+                "Your message is too long for the model's "
+                f"context window ({self.n_ctx} tokens). "
+                "Please shorten it and try again."
+            )
+
+        # Keep at least this much room for the reply, but
+        # don't reserve so much that all history is lost.
+        reply_reserve = max(
+            self.MIN_REPLY_TOKENS,
+            min(
+                max_tokens,
+                self.n_ctx // 4
+            )
+        )
+
+        history_budget = max(
+            0,
+            usable_context
+            - fixed_tokens
+            - reply_reserve
+        )
+
+        history_tokens = [
+            self.message_tokens(message)
+            for message in self.conversation_history
+        ]
+
+        # Drop the oldest messages first. Messages normally
+        # come in user/assistant pairs, so drop two at a time
+        # to keep the conversation starting with a user turn.
+        while (
+            self.conversation_history
+            and sum(history_tokens) > history_budget
+        ):
+
+            drop = min(
+                2,
+                len(self.conversation_history)
+            )
+
+            del self.conversation_history[:drop]
+
+            del history_tokens[:drop]
+
+        prompt_tokens = (
+            fixed_tokens
+            + sum(history_tokens)
+        )
+
+        reply_tokens = min(
+            max_tokens,
+            usable_context - prompt_tokens
+        )
+
+        return (
+            prompt_tokens,
+            reply_tokens
+        )
+
     def generate_stream(
         self,
         user_message: str,
@@ -165,40 +275,36 @@ class LLMService:
                 "from your final answer."
             )
 
-        messages = [
-            {
-                "role": "system",
-                "content": system_message
-            }
-        ]
+        system_entry = {
+            "role": "system",
+            "content": system_message
+        }
 
-        messages.extend(
-            self.conversation_history
-        )
+        user_entry = {
+            "role": "user",
+            "content": user_message
+        }
 
-        messages.append(
-            {
-                "role": "user",
-                "content": user_message
-            }
-        )
-
-        input_text = "\n".join(
-            message["content"]
-            for message in messages
-        )
-
-        input_tokens = (
-            self.count_tokens(
-                input_text
+        # Drop the oldest history so the prompt plus the reply
+        # fit inside the model's context window (n_ctx).
+        input_tokens, reply_tokens = (
+            self.fit_history_to_context(
+                [system_entry, user_entry],
+                max_tokens
             )
+        )
+
+        messages = (
+            [system_entry]
+            + self.conversation_history
+            + [user_entry]
         )
 
         stream = (
             self.llm
             .create_chat_completion(
                 messages=messages,
-                max_tokens=max_tokens,
+                max_tokens=reply_tokens,
                 temperature=temperature,
                 top_p=0.9,
                 stream=True

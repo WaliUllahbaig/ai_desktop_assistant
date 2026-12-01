@@ -71,20 +71,24 @@ class ChatManager:
         answer_tokens: int,
         total_tokens: int,
         generation_time: float,
-        tokens_per_second: float
+        tokens_per_second: float,
+        chat_id: Optional[int] = None
     ):
 
-        if (
-            self.current_chat_id
-            is None
-        ):
+        # Save to the chat the reply was started in, if given;
+        # otherwise fall back to the current chat.
+        if chat_id is None:
+
+            chat_id = (
+                self.current_chat_id
+            )
+
+        if chat_id is None:
 
             return
 
         self.database.add_message(
-            chat_id=(
-                self.current_chat_id
-            ),
+            chat_id=chat_id,
             role="assistant",
             content=content,
             thinking=thinking,
