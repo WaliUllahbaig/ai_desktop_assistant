@@ -1,4 +1,4 @@
-PySide6
+PySide6==6.11.1
 llama-cpp-python==0.3.34
-huggingface-hub
-Markdown
+huggingface-hub==1.26.0
+Markdown==3.10.3

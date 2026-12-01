@@ -22,7 +22,9 @@ conda-env/
 # Build files
 build/
 dist/
-*.spec
+
+# Installer output
+installer/Output/
 
 # PyInstaller
 *.manifest
