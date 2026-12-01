@@ -85,19 +85,34 @@ def test_add_exchange_creates_chat_and_saves_pair(database):
     assert messages[1]["thinking"] == "t"
 
 
-def test_add_exchange_failure_writes_nothing(database):
+def test_add_exchange_rolls_back_a_half_finished_save(database):
     import sqlite3
 
     import pytest
 
-    # Chat 999 doesn't exist, so the foreign key check fails on the
-    # first insert; the transaction must leave no partial rows.
+    # The chat row and the question row are written first; the answer
+    # row then fails (content is NOT NULL). Nothing may be left behind.
     with pytest.raises(sqlite3.IntegrityError):
-        database.add_exchange(999, "x", "Q?", "A!")
+        database.add_exchange(None, "title", "Q?", None)
 
+    assert count_rows(database, "chats") == 0
     assert count_rows(database, "messages") == 0
+
+    # The connection is still usable afterwards.
+    chat_id = database.add_exchange(None, "title", "Q?", "A!")
+    assert len(database.get_messages(chat_id)) == 2
+
+
+def test_add_exchange_rejects_unknown_chat_and_fields(database):
+    import sqlite3
+
+    import pytest
+
+    with pytest.raises(sqlite3.IntegrityError):
+        database.add_exchange(999, "x", "Q?", "A!")  # no chat 999
 
     with pytest.raises(TypeError):
         database.add_exchange(None, "x", "Q?", "A!", bogus=1)
 
     assert count_rows(database, "chats") == 0
+    assert count_rows(database, "messages") == 0
