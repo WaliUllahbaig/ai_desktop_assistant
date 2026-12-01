@@ -5,6 +5,7 @@ check that it answers in both Normal and Thinking mode.
     python download_and_test_model.py
 """
 
+import sys
 from pathlib import Path
 
 from huggingface_hub import hf_hub_download
@@ -45,6 +46,11 @@ def ask(service: LLMService, question: str, thinking_mode: bool) -> dict:
 
 
 def main():
+    # Status lines and model replies contain symbols and emoji. When
+    # output is redirected, Windows would print with cp1252 and crash
+    # on them, so always print UTF-8 (replacing anything unprintable).
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
     model_path = download_model()
 
     print()
