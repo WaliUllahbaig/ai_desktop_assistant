@@ -2,9 +2,9 @@ import sys
 from pathlib import Path
 
 import markdown
-from PySide6.QtCore import QTimer
 from PySide6.QtCore import (
     QObject,
+    Qt,
     QThread,
     QTimer,
     Signal,
@@ -274,8 +274,7 @@ class MainWindow(
                         self.model_path
                     )
                 ),
-                n_ctx=8192,
-                n_threads=10
+                n_ctx=8192
             )
 
         self.llm_service = llm_service
@@ -1355,7 +1354,7 @@ class MainWindow(
         )
 
         item.setData(
-            32,
+            Qt.ItemDataRole.UserRole,
             chat_id
         )
 
@@ -1383,7 +1382,7 @@ class MainWindow(
     ):
 
         chat_id = item.data(
-            32
+            Qt.ItemDataRole.UserRole
         )
 
         if chat_id is None:

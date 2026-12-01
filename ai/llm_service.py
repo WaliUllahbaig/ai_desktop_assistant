@@ -1,8 +1,22 @@
+import os
 import time
 from pathlib import Path
 from typing import Callable, Dict, Generator, List, Optional
 
 from llama_cpp import Llama
+
+
+def default_thread_count() -> int:
+    """
+    llama.cpp runs fastest with one thread per physical core.
+    os.cpu_count() reports logical cores (usually 2 per physical
+    core with hyper-threading), so use half of it.
+    """
+
+    return max(
+        1,
+        (os.cpu_count() or 4) // 2
+    )
 
 
 class LLMService:
@@ -11,7 +25,7 @@ class LLMService:
         self,
         model_path: str,
         n_ctx: int = 8192,
-        n_threads: int = 10
+        n_threads: Optional[int] = None
     ):
 
         self.model_path = Path(
@@ -19,6 +33,10 @@ class LLMService:
         )
 
         self.n_ctx = n_ctx
+
+        if n_threads is None:
+
+            n_threads = default_thread_count()
 
         self.n_threads = n_threads
 

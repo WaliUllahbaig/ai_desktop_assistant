@@ -29,6 +29,13 @@ class ChatDatabase:
             sqlite3.Row
         )
 
+        # SQLite ignores FOREIGN KEY rules (including
+        # ON DELETE CASCADE) unless this is switched on for
+        # every new connection.
+        self.connection.execute(
+            "PRAGMA foreign_keys = ON"
+        )
+
         self.create_tables()
 
     def create_tables(self):
@@ -172,7 +179,7 @@ class ChatDatabase:
                 created_at,
                 updated_at
             FROM chats
-            ORDER BY updated_at DESC
+            ORDER BY updated_at DESC, id DESC
             """
         )
 
@@ -227,16 +234,8 @@ class ChatDatabase:
             self.connection.cursor()
         )
 
-        cursor.execute(
-            """
-            DELETE FROM messages
-            WHERE chat_id = ?
-            """,
-            (
-                chat_id,
-            )
-        )
-
+        # The chat's messages are removed automatically by
+        # ON DELETE CASCADE.
         cursor.execute(
             """
             DELETE FROM chats
