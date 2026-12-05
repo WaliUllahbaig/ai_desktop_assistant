@@ -1,4 +1,4 @@
-# AI Desktop Assistant ::::::
+# AI Desktop Assistant :::::::::
 
 A fully local, offline AI chat app for Windows, written in Python.
 It runs the **Qwen3‑4B** language model on your own computer: no internet
